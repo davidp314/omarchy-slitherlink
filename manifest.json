@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "davidp314.slitherlink",
+  "name": "Slitherlink",
+  "version": "1.0.0",
+  "author": "davidp314",
+  "license": "MIT",
+  "description": "Slitherlink (Loop the Loop) in an ordinary window: draw one closed loop so every number counts its own sides. Any size from 5 to 15, four difficulties, every puzzle generated on the spot and proven to have exactly one answer, with hints that explain themselves, inside/outside paint, a what-if ink and unlimited undo. Coloured from the theme, playable entirely from the keyboard. Toggle with: omarchy-shell shell toggle davidp314.slitherlink",
+  "keywords": [
+    "game",
+    "puzzle",
+    "slitherlink",
+    "slither link",
+    "loop",
+    "logic"
+  ],
+  "kinds": [
+    "panel",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "panel": "Panel.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Slitherlink",
+    "description": "Bar icon that opens the Slitherlink puzzle",
+    "category": "Fun",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
