@@ -565,8 +565,10 @@ FocusScope {
 
   // -------------------------------------------------- to the file and back
 
-  function snapshot() {
+  // The game as the save file holds it; `bare` leaves the undo history out.
+  function snapshot(bare) {
     var current = session ? Session.packSession(session) : null
+    if (current && bare) { current.undo = []; current.redo = [] }
     if (current) current.elapsed = Math.round(elapsed())
     return JSON.stringify({
       v: 1,

@@ -336,3 +336,31 @@ test("the timer's text", () => {
   assert.equal(Session.formatElapsed(-5), "0:00")
   assert.equal(Session.formatElapsed(NaN), "0:00")
 })
+
+// The save file is read back only up to Panel.qml's stateLimit, so the
+// fullest game there can be has to fit well inside it: the biggest board, a
+// what-if open at every step, and as much history as is ever kept.
+test("the fullest save there can be fits well inside the limit it is read back under", () => {
+  const limit = 8000000
+  const spec = { kind: "square", rows: Session.MAX_SIDE, cols: Session.MAX_SIDE }
+  const puzzle = { grid: spec, clues: new Int8Array(spec.rows * spec.cols).fill(3), loop: [], id: "sq15x15-hard-999999", seed: 999999, difficulty: "hard", gradedAs: "hard" }
+  const grid = Session.gridOf(puzzle)
+  let session = Session.newSession(puzzle, grid)
+  for (let i = 0; i < Session.UNDO_MAX + 50; i++) {
+    const next = { edges: session.state.edges.slice(), paint: session.state.paint.slice() }
+    next.edges[i % next.edges.length] = (next.edges[i % next.edges.length] + 1) % 3
+    session = Session.moved(Object.assign({}, session, { branch: next }), grid, next, i % next.edges.length, 0)
+  }
+  assert.equal(session.undo.length, Session.UNDO_MAX)
+  // Undoing moves history to the redo stack without adding to it.
+  let back = session
+  for (let i = 0; i < 700; i++) back = Session.undo(back)
+  assert.ok(back.undo.length + back.redo.length <= Session.UNDO_MAX)
+  const shelf = []
+  for (let i = 0; i < Session.SAVED_MAX; i++) shelf.push(Session.savedEntry(puzzle, 1e12))
+  for (const s of [session, back]) {
+    const bytes = JSON.stringify({ v: 1, current: Session.packSession(s), saved: shelf, pantry: Session.packPuzzle(puzzle) }).length
+    assert.ok(bytes < limit / 2, bytes + " bytes")
+    if (process.env.SHOW_SIZE) console.log("fullest save: " + bytes + " bytes")
+  }
+})

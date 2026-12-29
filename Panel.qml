@@ -32,11 +32,11 @@ Item {
   readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/" + selfId
   readonly property string statePath: stateDir + "/state.json"
   property bool stateDirReady: false
-  // The save file is weighed before it is opened: one too big to be ours is
-  // never read into the shell, and the next save writes over it.
+  // The most the save file may hold, in bytes. No more than this is ever
+  // read into the shell, and nothing longer is ever written, so a game that
+  // was saved can always be read back.
   readonly property int stateLimit: 8000000
-  property bool stateWeighed: false
-  property bool stateTooBig: false
+  property bool stateRead: false
   property bool unsaved: false
 
   function open(payloadJson) {
@@ -62,30 +62,65 @@ Item {
     saveSoon.stop()
     if (!root.unsaved || !game.ready || !root.stateDirReady) return
     root.unsaved = false
-    stateFile.setText(game.snapshot())
+    var text = game.snapshot(false)
+    // The undo history is bounded well inside the limit (tests/session.test.mjs
+    // measures it); were a save ever to outgrow it all the same, the history
+    // is what goes, not the game.
+    if (text.length >= root.stateLimit) text = game.snapshot(true)
+    if (text.length >= root.stateLimit) {
+      console.warn("slitherlink: the game is too big to save (" + text.length + " bytes); not written")
+      return
+    }
+    stateFile.setText(text)
+  }
+
+  // What readState read: the whole file, or its first stateLimit + 1 bytes.
+  function stateArrived(text) {
+    if (root.stateRead) return
+    root.stateRead = true
+    readWatch.stop()
+    if (text.length > root.stateLimit) {
+      console.warn("slitherlink: " + root.statePath + " is over " + root.stateLimit + " bytes, too big to be a saved game; starting afresh")
+      text = ""
+    }
+    game.restore(text)
   }
 
   Process {
     id: makeStateDir
     command: ["mkdir", "-p", root.stateDir]
-    onExited: { root.stateDirReady = true; weighState.running = true }
+    onExited: { root.stateDirReady = true; readState.running = true; readWatch.start() }
   }
 
+  // The save file is read once, by a process of its own that stops a byte
+  // past the limit: there is no moment between measuring the file and
+  // reading it for it to be swapped or to grow, and nothing bigger than the
+  // limit can reach the shell whatever the file turns out to be.
   Process {
-    id: weighState
-    command: ["stat", "-L", "-c", "%s", root.statePath]
-    // No file yet prints nothing, which weighs nothing.
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var size = parseInt(text, 10)
-        root.stateTooBig = size >= root.stateLimit
-        root.stateWeighed = true
-        if (root.stateTooBig) {
-          console.warn("slitherlink: " + root.statePath + " is " + size + " bytes, too big to be a saved game; starting afresh")
-          if (!game.ready) game.restore("")
-        }
-      }
+    id: readState
+    command: ["head", "-c", String(root.stateLimit + 1), "--", root.statePath]
+    // No file yet prints nothing, which is a first run.
+    stdout: StdioCollector { onStreamFinished: root.stateArrived(text) }
+  }
+
+  // Something that is not a file (a pipe nobody writes to) would never
+  // finish being read: give up on it and start afresh.
+  Timer {
+    id: readWatch
+    interval: 5000
+    onTriggered: {
+      if (root.stateRead) return
+      console.warn("slitherlink: " + root.statePath + " could not be read in time; starting afresh")
+      root.stateArrived("")
+      readState.running = false
+      clearState.running = true
     }
+  }
+
+  // Whatever it was is in the way of the next save, which wants a file.
+  Process {
+    id: clearState
+    command: ["rm", "-f", "--", root.statePath]
   }
 
   Component.onCompleted: makeStateDir.running = true
@@ -94,19 +129,15 @@ Item {
     try { root.save() } catch (e) { console.warn("slitherlink: could not save on the way out: " + e) }
   }
 
+  // Only ever written through: reading is readState's.
   FileView {
     id: stateFile
-    // No path until its directory exists and the file has been weighed, so
-    // the first read is the real one; a file that is too big is not read.
-    path: root.stateWeighed ? root.statePath : ""
-    preload: !root.stateTooBig
+    path: root.stateDirReady ? root.statePath : ""
+    preload: false
     atomicWrites: true
     blockWrites: true
     watchChanges: false
     printErrors: false
-    onLoaded: if (!game.ready) game.restore(text())
-    // No file yet is a first run.
-    onLoadFailed: if (!game.ready) game.restore("")
     onSaveFailed: function(error) { console.warn("slitherlink: could not save the game to " + root.statePath + ": " + error) }
   }
 
