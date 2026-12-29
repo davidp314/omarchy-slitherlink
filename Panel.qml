@@ -37,6 +37,8 @@ Item {
   // was saved can always be read back.
   readonly property int stateLimit: 8000000
   property bool stateRead: false
+  // Set when the save file could not be read: it is then never written.
+  property bool notSaving: false
   property bool unsaved: false
 
   function open(payloadJson) {
@@ -60,7 +62,7 @@ Item {
 
   function save() {
     saveSoon.stop()
-    if (!root.unsaved || !game.ready || !root.stateDirReady) return
+    if (!root.unsaved || !game.ready || !root.stateDirReady || root.notSaving) return
     root.unsaved = false
     var text = game.snapshot(false)
     // The undo history is bounded well inside the limit (tests/session.test.mjs
@@ -103,26 +105,20 @@ Item {
     stdout: StdioCollector { onStreamFinished: root.stateArrived(text) }
   }
 
-  // Something that is not a file (a pipe nobody writes to) would never
-  // finish being read: give up on it and start afresh.
+  // A read that does not finish (a pipe where the file should be, or a
+  // disk that is slow to answer) leaves whatever is there exactly as it is:
+  // nothing is moved, removed or written over. The game is played without
+  // being saved, says so, and the file is read again the next time it opens.
   Timer {
     id: readWatch
     interval: 10000
     onTriggered: {
       if (root.stateRead) return
-      console.warn("slitherlink: " + root.statePath + " could not be read in time; kept as state.json.unread, starting afresh")
+      console.warn("slitherlink: " + root.statePath + " could not be read in time; it is left as it is and this game will not be saved")
+      root.notSaving = true
       root.stateArrived("")
       readState.running = false
-      setAside.running = true
     }
-  }
-
-  // Whatever it was is in the way of the next save, which wants a file. It
-  // is moved aside, not deleted: if it was a saved game after all, on a disk
-  // that was slow to answer, it is still there as state.json.unread.
-  Process {
-    id: setAside
-    command: ["mv", "-f", "-T", "--", root.statePath, root.statePath + ".unread"]
   }
 
   Component.onCompleted: makeStateDir.running = true
@@ -211,5 +207,29 @@ Item {
         saveSoon.restart()
       }
     }
+
+    // Said for as long as it is true: the one thing a player must know.
+    Rectangle {
+      visible: root.notSaving
+      anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+      height: notSavingText.implicitHeight + Style.space(12)
+      color: Commons.Color.background
+      border.color: Commons.Color.urgent
+      border.width: 1
+
+      Text {
+        id: notSavingText
+        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Style.space(10) }
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignHCenter
+        text: panelStrings.t("panel.notSaving")
+        color: Commons.Color.foreground
+        font.family: Style.font.family
+        font.pixelSize: Style.font.bodySmall
+      }
+    }
   }
+
+  Commons.Translations { id: panelStrings; directory: Qt.resolvedUrl("i18n") }
 }

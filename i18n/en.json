@@ -127,5 +127,6 @@
   "option.timer": "timer",
   "option.sound": "sound",
   "option.on": "on",
-  "option.off": "off"
+  "option.off": "off",
+  "panel.notSaving": "The saved game could not be read, so it is left untouched and this game is not being saved. Close and reopen the window to try again."
 }
