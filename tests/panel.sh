@@ -126,13 +126,14 @@ check "the next save writes over it" "$(( $(stat -c %s "$file") < 100000 )) $(jq
 stop
 
 # Something that is not a file at all (a pipe nobody writes to) does not
-# hold the panel up for good: it gives up, deals afresh and saves over it.
+# hold the panel up for good: it gives up, sets it aside and deals afresh.
 rm -f "$file"; mkfifo "$file"
 start || { echo "FAIL  a pipe for a state file stopped the panel"; exit 1; }
 check "a pipe for a state file deals afresh" "$(call status)" "sq7x7-medium-1 3/18"
 call press "h h h" >/dev/null
 sleep 1.3
-check "and is saved over with a real file" "$([[ -f $file && ! -p $file ]] && jq -r '.v' "$file" 2>/dev/null)" "1"
+check "it is set aside, not deleted" "$([[ -p $file.unread ]] && echo kept)" "kept"
+check "and a real file is saved in its place" "$([[ -f $file && ! -p $file ]] && jq -r '.v' "$file" 2>/dev/null)" "1"
 stop
 
 # Closing the shell while both threads are making puzzles is not a crash.

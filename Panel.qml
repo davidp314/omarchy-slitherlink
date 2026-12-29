@@ -107,20 +107,22 @@ Item {
   // finish being read: give up on it and start afresh.
   Timer {
     id: readWatch
-    interval: 5000
+    interval: 10000
     onTriggered: {
       if (root.stateRead) return
-      console.warn("slitherlink: " + root.statePath + " could not be read in time; starting afresh")
+      console.warn("slitherlink: " + root.statePath + " could not be read in time; kept as state.json.unread, starting afresh")
       root.stateArrived("")
       readState.running = false
-      clearState.running = true
+      setAside.running = true
     }
   }
 
-  // Whatever it was is in the way of the next save, which wants a file.
+  // Whatever it was is in the way of the next save, which wants a file. It
+  // is moved aside, not deleted: if it was a saved game after all, on a disk
+  // that was slow to answer, it is still there as state.json.unread.
   Process {
-    id: clearState
-    command: ["rm", "-f", "--", root.statePath]
+    id: setAside
+    command: ["mv", "-f", "-T", "--", root.statePath, root.statePath + ".unread"]
   }
 
   Component.onCompleted: makeStateDir.running = true
